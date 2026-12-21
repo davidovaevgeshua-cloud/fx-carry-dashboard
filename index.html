@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стоимость удержания валютных фьючерсов</title>
+<meta name="claude:search" content="Мини-дашборд стоимости удержания валютных фьючерсов Мосбиржи: квартальные Si и CR и вечные USDRUBF и CNYRUBF. Считает годовую стоимость кэрри по базису и фандингу, издержки на заданном горизонте с учётом спреда и комиссий и показывает самый дешёвый инструмент по каждой валюте. Похож на калькулятор кэрри или сравнение стоимости роллирования.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mut:light-dark(#5b6170,#9aa1b0);--rule:light-dark(#d9dbe0,#2a2f3a);--panel:light-dark(#f4f5f7,#161a22);--red:light-dark(#c1121f,#ff5a63);--blue:light-dark(#0b4f8a,#6aa8e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.1;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:right;vertical-align:top}th{font-weight:600;color:var(--mut);font-size:13px}th:first-child,td:first-child{text-align:left}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;min-height:44px}button{cursor:pointer;background:var(--blue);color:#fff;border-color:var(--blue)}:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--rule);padding:28px 0 20px}
+header h1{font-size:clamp(28px,4vw,44px)}
+#find{font-size:clamp(18px,2.2vw,22px);margin:12px 0 0;max-width:62ch}
+#find b{color:var(--red);font-weight:600}
+#status{color:var(--mut);font-size:14px;margin:10px 0 0}
+#banner{display:none;margin:16px 0 0;padding:12px 14px;border-left:4px solid var(--red);background:var(--panel);font-size:15px}
+</style>
+<header><div class="wrap">
+<h1>Стоимость удержания валютных фьючерсов</h1>
+<p id="find">Сравнение квартальных Si и CR с вечными USDRUBF и CNYRUBF: какой инструмент дешевле держать на выбранном горизонте.</p>
+<p id="status">Загрузка данных Мосбиржи…</p>
+<div id="banner"></div>
+</div></header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:end;padding:18px 0;border-bottom:1px solid var(--rule)}
+.ctl label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.ctl input{width:9em}
+</style>
+<div class="wrap"><form class="ctl" id="ctl">
+<label>Позиция<select id="side"><option value="1">Лонг (покупка валюты)</option><option value="-1">Шорт (продажа валюты)</option></select></label>
+<label>Горизонт, дней<input id="hor" type="number" min="1" step="1" inputmode="numeric"></label>
+<label>Фандинг вечного: окно<select id="win"><option value="5">5 сессий</option><option value="20" selected>20 сессий</option><option value="60">60 сессий</option><option value="now">текущее значение</option></select></label>
+<label>Комиссия брокера, ₽/контракт (за сторону)<input id="comm" type="number" min="0" step="0.01" value="0"></label>
+<label>Сбор биржи, % от объёма (за сторону)<input id="fee" type="number" min="0" step="0.0001" value="0"></label>
+<button type="button" id="reload">Обновить котировки</button>
+</form></div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:28px;padding-block:26px}
+.cur h2{font-size:30px}
+.cur .best{margin:6px 0 16px;font-size:17px}
+.cur .best b{color:var(--red)}
+.bars{display:grid;gap:10px;margin-bottom:18px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
+.trk{position:relative;height:30px;background:var(--panel);border-radius:3px}
+.trk i{position:absolute;top:0;bottom:0;background:var(--blue);border-radius:3px}
+.trk .z{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--ink)}
+.bar.win .trk i{background:var(--red)}.bar.win b{color:var(--red)}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.note{color:var(--mut);font-size:14px;margin:8px 0 0}
+.fch{margin-top:20px}.fch h3{font-size:16px;margin-bottom:6px}
+.fch svg{display:block;width:100%;height:170px}
+td{font-variant-numeric:tabular-nums}
+</style>
+<main class="wrap grid" id="cards"></main>
+
+<style>
+.src{padding-block:10px 26px;border-top:1px solid var(--rule)}
+.src h2{font-size:24px;margin:20px 0 6px}
+.src p{max-width:75ch;margin:0 0 12px;color:var(--mut);font-size:15px}
+.src td input{width:7.5em;min-height:36px;padding:5px 7px;font-size:16px}
+.src td input.id{width:6.5em}.src td input[type=date]{width:10.5em}
+</style>
+<section class="wrap src">
+<h2>Исходные данные</h2>
+<p>Поля заполняются автоматически данными ISS Мосбиржи: их по расписанию загружает GitHub Actions. Любое значение можно заменить вручную, и расчёт сразу обновится. Цены Si вводятся в рублях за 1000 долларов, как на бирже, остальные — в рублях за единицу валюты. Поле «Фандинг вручную» (₽ за 1 единицу валюты за сессию) заменяет расчёт по истории.</p>
+<div class="scroll"><table id="inp"><thead><tr><th>Инструмент</th><th>Код</th><th>Экспирация</th><th>Bid</th><th>Ask</th><th>Последняя / расч.</th><th>Фандинг вручную</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<style>
+details{border-top:1px solid var(--rule);padding-block:18px 40px}
+summary{cursor:pointer;font-size:20px;font-weight:600;min-height:44px}
+details p,details li{max-width:78ch;font-size:15px}
+</style>
+<details class="wrap"><summary>Методика расчёта</summary>
+<p><b>Стоимость удержания квартального фьючерса</b>, % годовых = (F / P − 1) × 365 / T, где F — цена квартального фьючерса, P — цена вечного фьючерса на ту же валюту, T — календарных дней до экспирации. Положительное значение — контанго (фьючерс дороже текущего курса), его оплачивает покупатель. По сути это разница рублёвой и валютной ставок, заложенная в цену.</p>
+<p><b>Почему база — вечный фьючерс, а не спот.</b> Покупатель вечного фьючерса платит отклонение его цены от спота при входе и затем ежедневный фандинг; покупатель квартального — базис F − S. При сравнении спот S сокращается, остаётся F − P против суммы фандинга за тот же срок. Кроме того, P и F торгуются в одной секции и синхронны, а биржевого спота доллара нет с 13 июня 2024 года. Премия вечного к споту (курс ЦБ для USD, CNYRUB_TOM для CNY) показана справочно.</p>
+<p><b>Фандинг</b> (ежедневная плата за удержание вечного фьючерса, в спецификации — SwapRate) возникает, когда цена вечного отклоняется от базового актива сильнее допустимого порога. Положительный фандинг платят покупатели и получают продавцы, отрицательный — наоборот. Для USDRUBF отклонение считается от курса Банка России, для CNYRUBF — от цен CNYRUB_TOM. Годовая оценка = среднее (фандинг / расчётная цена) за выбранное окно × фактическое число торговых сессий в году по загруженной истории. При ручном вводе или отсутствии истории используется 250 сессий в год — это допущение.</p>
+<p><b>Издержки за горизонт</b>, % от объёма позиции:</p>
+<ul>
+<li>вечный: годовой фандинг × H / 365 + полный спред bid/ask (вход и выход) + комиссии за две стороны;</li>
+<li>квартальный, если горизонт не длиннее срока до экспирации: стоимость удержания × H / 365 + спред + комиссии (допущение — базис сходится к нулю равномерно);</li>
+<li>ближний квартальный, если горизонт длиннее срока до экспирации: до экспирации — по его ставке, дальше — по подразумеваемой форвардной ставке между ближним и следующим контрактом (F₂ / F₁ − 1) × 365 / (T₂ − T₁), плюс издержки на перекладку (ролл) в следующий контракт.</li>
+</ul>
+<p>Горизонт ограничен сроком до экспирации следующего квартального контракта: дальше рыночной ставки для сравнения нет. Для шорта стоимость удержания берётся с обратным знаком; отрицательное значение означает доход, а не расход.</p>
+<p><b>Ограничения.</b> Котировки обновляются по будням 6 раз в день (10:07–21:13 МСК), сами данные ISS бесплатного доступа идут с задержкой (на сайте биржи — 15 минут). Вне торговой сессии bid/ask отсутствуют, тогда берётся последняя или расчётная цена, и котировки разных инструментов могут относиться к разному времени. Прошлый фандинг не гарантирует будущий: при резком движении курса он меняется за несколько сессий. Тарифы биржи и брокера в расчёт по умолчанию не заложены — укажите свои в полях выше. Гарантийное обеспечение и доход на свободные средства не учитываются.</p>
+</details>
+
+<script>
+{
+const ISS='https://iss.moex.com/iss';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=2)=>x==null||!isFinite(x)?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pd=s=>{if(!s)return null;const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return y?new Date(y,m-1,d):null};
+const today=()=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())};
+const dd=(a,b)=>Math.round((b-a)/864e5);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dru=d=>d?d.toLocaleDateString('ru-RU'):'—';
+const rows=b=>b&&b.columns?b.data.map(r=>Object.fromEntries(b.columns.map((c,i)=>[c,r[i]]))):[];
+const j=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const num=id=>{const e=$(id);if(!e)return null;const v=String(e.value).replace(/\s/g,'').replace(',','.');return v===''||isNaN(+v)?null:+v};
+const set=(id,v)=>{const e=$(id);if(e&&v!=null&&v!=='')e.value=v};
+
+const CUR=[
+ {k:'usd',name:'Доллар США',perp:'USDRUBF',re:/^Si[HMUZ]\d$/,pref:'Si',spotName:'курс ЦБ'},
+ {k:'cny',name:'Китайский юань',perp:'CNYRUBF',re:/^CR[HMUZ]\d$/,pref:'CR',spotName:'CNYRUB_TOM'}];
+const SLOTS=[['perp','Вечный'],['q1','Ближний квартальный'],['q2','Следующий квартальный']];
+const S={usd:{hist:[],fac:null,nowSR:null,spot:null},cny:{hist:[],fac:null,nowSR:null,spot:null}};
+
+/* input table */
+$('inp').tBodies[0].innerHTML=CUR.map(c=>SLOTS.map(([s,l])=>{const p=`${c.k}_${s}_`;return `<tr><td>${c.name}: ${l.toLowerCase()}</td>
+<td>${s==='perp'?c.perp:`<input class="id" id="${p}id" aria-label="Код">`}</td>
+<td>${s==='perp'?'—':`<input type="date" id="${p}exp" aria-label="Экспирация">`}</td>
+<td><input id="${p}bid" inputmode="decimal" aria-label="Bid"></td><td><input id="${p}ask" inputmode="decimal" aria-label="Ask"></td><td><input id="${p}last" inputmode="decimal" aria-label="Последняя"></td>
+<td>${s==='perp'?`<input id="${c.k}_fund" inputmode="decimal" placeholder="авто" aria-label="Фандинг вручную">`:''}</td></tr>`}).join('')).join('');
+
+/* cards */
+$('cards').innerHTML=CUR.map(c=>`<section class="cur"><h2>${c.name}</h2><p class="best" id="${c.k}_best"></p>
+<div class="bars" id="${c.k}_bars"></div>
+<table class="stack"><thead><tr><th>Инструмент</th><th>Экспирация</th><th>Дней</th><th>Цена, ₽ за 1 ед.</th><th>Спред, б.п.</th><th>Удержание, % год.</th><th>Итого за горизонт, ₽/контракт</th><th>Итого, % год.</th></tr></thead><tbody id="${c.k}_tb"></tbody></table>
+<p class="note" id="${c.k}_note"></p>
+<div class="fch"><h3>Фандинг ${c.perp} по сессиям, % годовых, против кэрри квартальных</h3><svg id="${c.k}_svg" role="img" aria-label="График фандинга"></svg></div></section>`).join('');
+
+/* third Thursday fallback */
+function quarterlies(){const t=today(),out=[];for(let y=t.getFullYear();out.length<2;y++)for(const m of[3,6,9,12]){const d=new Date(y,m-1,1);let th=0;while(true){if(d.getDay()===4&&++th===3)break;d.setDate(d.getDate()+1)}if(d>t&&out.length<2)out.push({d,code:'HMUZ'[m/3-1]+(y%10)})}return out}
+function fillDefaults(){const q=quarterlies();for(const c of CUR)['q1','q2'].forEach((s,i)=>{if(!$(`${c.k}_${s}_exp`).value)set(`${c.k}_${s}_exp`,iso(q[i].d));if(!$(`${c.k}_${s}_id`).value)set(`${c.k}_${s}_id`,c.pref+q[i].code)})}
+
+function inst(k,s){const p=`${k}_${s}_`;const sc=v=>v==null?null:(k==='usd'&&s!=='perp'&&v>1000?v/1000:v);
+ const bid=sc(num(p+'bid')),ask=sc(num(p+'ask')),last=sc(num(p+'last'));
+ const ok=bid>0&&ask>0&&ask>=bid;const mid=ok?(bid+ask)/2:last;
+ return{id:s==='perp'?CUR.find(c=>c.k===k).perp:($(p+'id').value||'—'),mid,spr:ok?ask-bid:null,exp:s==='perp'?null:pd($(p+'exp').value)}}
+
+function funding(k,P){const st=S[k],fac=st.fac||250,ov=num(`${k}_fund`),w=$('win').value;
+ if(ov!=null)return{a:ov/P*fac,src:'ручной ввод',fac};
+ if(w==='now')return st.nowSR==null?null:{a:st.nowSR/P*fac,src:'текущее значение ISS',fac};
+ const h=st.hist.filter(x=>x.sr!=null&&x.sp>0).slice(-(+w));if(!h.length)return null;
+ return{a:h.reduce((s,x)=>s+x.sr/x.sp,0)/h.length*fac,src:`среднее за ${h.length} сесс.`,fac}}
+
+function calc(){
+ const side=+$('side').value,comm=num('comm')||0,fee=(num('fee')||0)/100,t=today();
+ const res={};let maxT2=Infinity;
+ for(const c of CUR){const P=inst(c.k,'perp'),q1=inst(c.k,'q1'),q2=inst(c.k,'q2');
+  [q1,q2].forEach(q=>q.T=q.exp?Math.max(1,dd(t,q.exp)):null);
+  if(q2.T)maxT2=Math.min(maxT2,q2.T);
+  res[c.k]={P,q1,q2}}
+ const horEl=$('hor');if(!horEl.value&&res.usd.q1.T)horEl.value=res.usd.q1.T;
+ if(isFinite(maxT2))horEl.max=maxT2;
+ let H=num('hor')||90;const capped=isFinite(maxT2)&&H>maxT2;if(capped)H=maxT2;
+ const verdict=[];
+ for(const c of CUR){const {P,q1,q2}=res[c.k],base=P.mid,out=[];
+  const tc=x=>x&&base?((x.spr??0)/x.mid+2*comm/(1000*x.mid)+2*fee):0;
+  const f=base?funding(c.k,base):null;
+  [q1,q2].forEach(q=>q.carry=q.mid&&base&&q.T?(q.mid/base-1)*365/q.T:null);
+  const fwd=q1.mid&&q2.mid&&q2.T>q1.T?(q2.mid/q1.mid-1)*365/(q2.T-q1.T):null;
+  if(f)out.push({x:P,carry:f.a,cost:side*f.a*H/365+tc(P),note:f.src});
+  else out.push({x:P,carry:null,cost:null,note:'нет данных о фандинге'});
+  if(q1.carry!=null){let cost,note='';
+   if(H<=q1.T)cost=side*q1.carry*H/365+tc(q1);
+   else if(fwd!=null){cost=side*(q1.carry*q1.T+fwd*(H-q1.T))/365+tc(q1)+tc(q2);note=`с роллом в ${q2.id}`}
+   out.push({x:q1,carry:q1.carry,cost,note})}else out.push({x:q1,carry:null,cost:null});
+  out.push({x:q2,carry:q2.carry,cost:q2.carry!=null?side*q2.carry*H/365+tc(q2):null});
+  out.forEach(o=>{o.ann=o.cost!=null?o.cost*365/H:null;o.rub=o.cost!=null&&o.x.mid?o.cost*o.x.mid*1000:null});
+  const valid=out.filter(o=>o.ann!=null),best=valid.length?valid.reduce((a,b)=>a.ann<=b.ann?a:b):null;
+  render(c,out,best,{H,fwd,f,base,capped,side,q1,q2});
+  if(best)verdict.push(`${c.k==='usd'?'доллар':'юань'} — через <b>${esc(best.x.id)}</b> (${fmt(best.ann*100)}% годовых)`)}
+ $('find').innerHTML=verdict.length?`На горизонте ${H} дн. ${side>0?'лонг':'шорт'} дешевле всего держать: ${verdict.join('; ')}.`:'Недостаточно данных для расчёта: заполните котировки в разделе «Исходные данные».';
+}
+
+function render(c,out,best,o){const k=c.k;
+ const mx=Math.max(0.001,...out.filter(r=>r.ann!=null).map(r=>Math.abs(r.ann)));const neg=out.some(r=>r.ann<0);
+ const z=neg?50:0,scale=neg?50:100;
+ $(`${k}_bars`).innerHTML=out.map(r=>{const w=r.ann==null?0:Math.abs(r.ann)/mx*scale*0.96,l=r.ann<0?z-w:z;
+  return `<div class="bar${r===best?' win':''}"><span>${r===best?'<b>':''}${esc(r.x.id)}${r===best?'</b>':''}</span><span class="trk"><i style="left:${l}%;width:${w}%"></i>${neg?`<span class="z" style="left:${z}%"></span>`:''}</span><span>${r.ann==null?'—':(r===best?'<b>':'')+fmt(r.ann*100)+'%'+(r===best?'</b>':'')}</span></div>`}).join('');
+ $(`${k}_tb`).innerHTML=out.map(r=>`<tr><td>${esc(r.x.id)}${r.note?`<br><small>${esc(r.note)}</small>`:''}</td><td>${r.x.exp?dru(r.x.exp):'без срока'}</td><td>${r.x.T??'—'}</td><td>${fmt(r.x.mid,k==='usd'?2:3)}</td><td>${r.x.spr!=null&&r.x.mid?fmt(r.x.spr/r.x.mid*1e4,1):'—'}</td><td>${r.carry!=null?fmt(r.carry*100):'—'}</td><td>${fmt(r.rub,0)}</td><td>${r.ann!=null?fmt(r.ann*100):'—'}</td></tr>`).join('');
+ $(`${k}_best`).innerHTML=best?`Минимальные издержки: <b>${esc(best.x.id)}</b>, ${fmt(best.ann*100)}% годовых с учётом спреда и комиссий${best.ann<0?' (позиция приносит доход)':''}.`:'Нет данных для сравнения.';
+ const sp=S[k].spot,notes=[];
+ if(o.fwd!=null)notes.push(`Подразумеваемая ставка между экспирациями ${o.q1.id} → ${o.q2.id}: ${fmt(o.fwd*100)}% годовых.`);
+ if(sp&&o.base)notes.push(`Премия ${c.perp} к споту (${c.spotName} ${fmt(sp,k==='usd'?4:4)}): ${fmt((o.base/sp-1)*1e4,1)} б.п.`);
+ if(o.f)notes.push(`Фандинг: ${o.f.src}, ${fmt(o.f.fac,0)} сессий в год${S[k].fac?'':' (допущение)'}.`);
+ if(o.capped)notes.push(`Горизонт ограничен ${o.H} дн. — сроком до экспирации следующего контракта.`);
+ if(o.side<0)notes.push('Для шорта отрицательные значения означают доход.');
+ $(`${k}_note`).textContent=notes.join(' ');
+ drawF(k,o);
+}
+
+function drawF(k,o){const svg=$(`${k}_svg`),W=svg.clientWidth||500,Hh=170,pad={l:44,r:8,t:12,b:22};
+ const st=S[k],fac=st.fac||250,h=st.hist.filter(x=>x.sr!=null&&x.sp>0).slice(-60);
+ if(!h.length){svg.innerHTML=`<text x="0" y="24" fill="currentColor" font-size="13">История фандинга недоступна</text>`;return}
+ const pts=h.map(x=>x.sr/x.sp*fac*100),lines=[[o.q1.carry,o.q1.id],[o.q2.carry,o.q2.id]].filter(l=>l[0]!=null).map(l=>[l[0]*100,l[1]]);
+ let lo=Math.min(0,...pts,...lines.map(l=>l[0])),hi=Math.max(0,...pts,...lines.map(l=>l[0]));if(hi-lo<1)hi=lo+1;const m=(hi-lo)*0.08;lo-=m;hi+=m;
+ const y=v=>pad.t+(hi-v)/(hi-lo)*(Hh-pad.t-pad.b),bw=(W-pad.l-pad.r)/pts.length;
+ const tick=[lo+m,0,hi-m].filter((v,i,a)=>a.findIndex(u=>Math.abs(u-v)<(hi-lo)*0.12)===i);
+ let s=tick.map(v=>`<line x1="${pad.l}" x2="${W-pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${pad.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${fmt(v,0)}%</text>`).join('');
+ s+=pts.map((v,i)=>`<rect x="${pad.l+i*bw+bw*0.15}" width="${Math.max(1,bw*0.7)}" y="${Math.min(y(v),y(0))}" height="${Math.max(1,Math.abs(y(v)-y(0)))}" fill="var(--blue)" opacity=".75"><title>${esc(h[i].d)}: ${fmt(v)}%</title></rect>`).join('');
+ s+=lines.map(([v,id],i)=>`<line x1="${pad.l}" x2="${W-pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="${i?'2 3':'6 4'}"/><text x="${W-pad.r}" y="${y(v)+(i?13:-5)}" text-anchor="end" font-size="12" fill="var(--red)" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${esc(id)} ${fmt(v)}%</text>`).join('');
+ s+=`<text x="${pad.l}" y="${Hh-6}" font-size="11" fill="var(--mut)">${esc(h[0].d)}</text><text x="${W-pad.r}" y="${Hh-6}" text-anchor="end" font-size="11" fill="var(--mut)">${esc(h.at(-1).d)}</text>`;
+ svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);svg.innerHTML=s}
+
+async function hist(secid){let out=[],start=0;const from=iso(new Date(Date.now()-140*864e5));
+ for(let i=0;i<6;i++){const d=await j(`${ISS}/history/engines/futures/markets/forts/securities/${secid}.json?iss.meta=off&from=${from}&start=${start}`);
+  const r=rows(d.history);out=out.concat(r);start+=r.length;const cur=rows(d['history.cursor'])[0];if(!r.length||!cur||start>=cur.TOTAL)break}
+ return out.filter(r=>r.SETTLEPRICE>0).map(r=>[r.TRADEDATE,+r.SETTLEPRICE,r.SWAPRATE==null?null:+r.SWAPRATE]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)}
+
+/* прямой запрос к ISS — запасной путь, если data/fx.json нет (например, файл открыт локально) */
+async function fromISS(){
+ const d=await j(`${ISS}/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=securities,marketdata`);
+ const sec=rows(d.securities),md=Object.fromEntries(rows(d.marketdata).map(r=>[r.SECID,r])),t=iso(today()),inst={};
+ const rec=r=>{const m=md[r.SECID]||{};return{secid:r.SECID,exp:String(r.LASTTRADEDATE||'').slice(0,10)||null,bid:m.BID,ask:m.OFFER,last:m.LAST||m.SETTLEPRICE||r.PREVSETTLEPRICE,swaprate:m.SWAPRATE,time:[m.TRADEDATE,m.UPDATETIME].filter(Boolean).join(' ')||null}};
+ for(const c of CUR){const qs=sec.filter(r=>c.re.test(r.SECID)&&String(r.LASTTRADEDATE).slice(0,10)>t).sort((a,b)=>a.LASTTRADEDATE<b.LASTTRADEDATE?-1:1).slice(0,2);
+  const p=sec.find(r=>r.SECID===c.perp);if(qs.length<2||!p)throw new Error('нет контрактов');inst[c.k]={perp:rec(p),q1:rec(qs[0]),q2:rec(qs[1])}}
+ const out={updated:null,inst,hist:{},spot:{}};
+ await Promise.all([...CUR.map(async c=>{try{out.hist[c.k]=await hist(c.perp)}catch(e){out.hist[c.k]=[]}}),
+  (async()=>{try{const x=await j(`${ISS}/engines/currency/markets/selt/boards/CETS/securities/CNYRUB_TOM.json?iss.meta=off&iss.only=marketdata`);const m=rows(x.marketdata)[0]||{};out.spot.cny=m.LAST||m.WAPRICE||m.LCURRENTPRICE||null}catch(e){}})(),
+  (async()=>{try{const x=await j(`${ISS}/statistics/engines/currency/markets/selt/rates.json?iss.meta=off`);for(const b of Object.values(x)){const r=rows(b)[0];if(r&&r.CBRF_USD_LAST){out.spot.usd=r.CBRF_USD_LAST;break}}}catch(e){}})()]);
+ return out}
+
+function apply(D){let upd='';
+ for(const c of CUR){const I=D.inst?.[c.k];if(!I)continue;
+  for(const s of['perp','q1','q2']){const r=I[s];if(!r)continue;const p=`${c.k}_${s}_`;
+   if(s!=='perp'){set(p+'id',r.secid);set(p+'exp',r.exp)}
+   $(p+'bid').value=r.bid??'';$(p+'ask').value=r.ask??'';$(p+'last').value=r.last??'';if(r.time)upd=r.time}
+  S[c.k].nowSR=I.perp?.swaprate==null?null:+I.perp.swaprate;
+  const h=(D.hist?.[c.k]||[]).map(x=>({d:x[0],sp:+x[1],sr:x[2]==null?null:+x[2]}));S[c.k].hist=h;S[c.k].fac=null;
+  if(h.length>=10){const span=dd(pd(h[0].d),pd(h.at(-1).d));if(span>0)S[c.k].fac=(h.length-1)/span*365}
+  S[c.k].spot=+D.spot?.[c.k]||null}
+ return upd}
+
+let mode='';
+async function load(){
+ $('status').textContent='Загрузка данных Мосбиржи…';
+ let D=null;
+ try{D=await j('data/fx.json?ts='+Date.now());mode='file'}catch(e){
+  try{D=await fromISS();mode='iss'}catch(e2){D=null}}
+ if(D){$('banner').style.display='none';const upd=apply(D);
+  $('status').textContent=mode==='file'?`Котировки ISS Мосбиржи на ${D.updated} (обновляются по будням 6 раз в день; последняя котировка ${upd||'—'}).`:`Котировки ISS Мосбиржи загружены напрямую${upd?', последняя котировка '+upd:''}.`;
+  calc();
+  for(const c of CUR)if(S[c.k].hist.length&&S[c.k].hist.every(x=>x.sr==null))$(`${c.k}_note`).textContent+=' В истории ISS нет поля SWAPRATE — введите фандинг вручную.';
+ }else{mode='manual';fillDefaults();
+  $('banner').innerHTML='Котировки ISS Мосбиржи недоступны из этой среды. Введите цены вручную в разделе «Исходные данные». На опубликованной странице GitHub данные подгружаются автоматически.';
+  $('banner').style.display='block';$('status').textContent='Режим ручного ввода.';calc()}
+}
+
+$('ctl').addEventListener('input',calc);$('inp').addEventListener('input',calc);
+$('reload').addEventListener('click',load);
+let lw=0;const ro=new ResizeObserver(e=>{const w=e[0].contentRect.width;if(Math.abs(w-lw)>2){lw=w;calc()}});ro.observe($('cards'));
+load();setInterval(()=>{if(!document.hidden&&mode!=='manual')load()},10*60*1000);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
